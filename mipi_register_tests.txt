@@ -1,0 +1,63 @@
+
+begin
+  packet_rand pkt = new();
+  packet_rand_two pkt2 = new();
+  for (int i = 0; i < 256; i++) begin
+    bit [7:0] data = pkt.data_packet;
+    for (int j = 0; j < 256; j++) begin
+      bit [829:0] data_unused = pkt2.data_two_packet;
+      // Write to registers: ['reg01', 'reg02', 'reg03']
+      ext_reg_write(usid_user, 8'h01, 8'h02, {data_unused, data});
+      // Read from registers: ['reg01', 'reg02', 'reg03']
+      ext_reg_read_chk(usid_user, 8'h01, 8'h02, {data, `NRF, data});
+    end
+  end
+end
+
+// Test for sequence: ['reg03', 'reg04', 'reg05']
+begin
+  packet_rand pkt = new();
+  packet_rand_two pkt2 = new();
+  for (int i = 0; i < 256; i++) begin
+    bit [7:0] data = pkt.data_packet;
+    for (int j = 0; j < 256; j++) begin
+      bit [829:0] data_unused = pkt2.data_two_packet;
+      // Write to registers: ['reg03', 'reg04', 'reg05']
+      ext_reg_write(usid_user, 8'h03, 8'h02, {data_unused, data});
+      // Read from registers: ['reg03', 'reg04', 'reg05']
+      ext_reg_read_chk(usid_user, 8'h03, 8'h02, {data, `NRF, data});
+    end
+  end
+end
+
+// Test for sequence: ['reg08', 'reg09']
+begin
+  packet_rand pkt = new();
+  packet_rand_two pkt2 = new();
+  for (int i = 0; i < 256; i++) begin
+    bit [7:0] data = pkt.data_packet;
+    for (int j = 0; j < 256; j++) begin
+      bit [829:0] data_unused = pkt2.data_two_packet;
+      // Write to registers: ['reg08', 'reg09']
+      ext_reg_write(usid_user, 8'h08, 8'h01, {data_unused, data});
+      // Read from registers: ['reg08', 'reg09']
+      ext_reg_read_chk(usid_user, 8'h08, 8'h01, {`NRF, data});
+    end
+  end
+end
+
+// Test for sequence: ['reg0e', 'reg0f']
+begin
+  packet_rand pkt = new();
+  packet_rand_two pkt2 = new();
+  for (int i = 0; i < 256; i++) begin
+    bit [7:0] data = pkt.data_packet;
+    for (int j = 0; j < 256; j++) begin
+      bit [829:0] data_unused = pkt2.data_two_packet;
+      // Write to registers: ['reg0e', 'reg0f']
+      ext_reg_write(usid_user, 8'h0e, 8'h01, {data_unused, data});
+      // Read from registers: ['reg0e', 'reg0f']
+      ext_reg_read_chk(usid_user, 8'h0e, 8'h01, {`NRF, data});
+    end
+  end
+end
