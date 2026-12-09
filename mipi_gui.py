@@ -15,7 +15,7 @@ import sim_top_gen
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_ENV = APP_DIR.parent / "python_sim_env"
-SIM_MODES = ("sim", "sim_dc", "sim_post", "sim_post_max", "sim_post_min")
+SIM_MODES = sim_flow.MODES
 
 BRAND_ORANGE = "#e8890c"
 BRAND_ORANGE_DARK = "#c56f08"
@@ -160,6 +160,9 @@ class MipiAutoVerifyApp:
         self.project_path = tk.StringVar(value=str(default_project()))
         self.register_path = tk.StringVar()
         self.design_path = tk.StringVar()
+        self.sdf_paths = {
+            mode: tk.StringVar(value=path) for mode, path in sim_flow.DEFAULT_SDF_PATHS.items()
+        }
         self.mode_var = tk.StringVar(value=SIM_MODES[0])
         self.read_support = tk.StringVar(value=project_read_support(self.project_path.get()))
         self.status_var = tk.StringVar(value="就绪")
@@ -283,8 +286,18 @@ class MipiAutoVerifyApp:
                 ("生成环境", self.generate_env, "Primary.TButton"),
             ],
         )
+        self.sdf_row = self._field(
+            parent,
+            6,
+            "SDF 文件路径",
+            None,
+            [("选择", self.select_sdf_file, "Secondary.TButton")],
+            label_width=0,
+        )
+        self.mode_var.trace_add("write", self._update_sdf_row)
+        self._update_sdf_row()
         actions = tk.Frame(parent, bg=SURFACE_COLOR)
-        actions.grid(row=6, column=0, columnspan=3, sticky="ew", padx=22, pady=(4, 16))
+        actions.grid(row=7, column=0, columnspan=3, sticky="ew", padx=22, pady=(4, 16))
         for text, command, style_name in (
             ("生成连接", self.generate_connections, "Secondary.TButton"),
             ("仿真配置", self.edit_sim_config, "Secondary.TButton"),
@@ -307,10 +320,11 @@ class MipiAutoVerifyApp:
             anchor="w",
         ).grid(row=row, column=0, columnspan=3, sticky="ew", padx=22, pady=(14 if row else 16, 0))
 
-    def _field(self, parent, row, label, variable, buttons):
-        tk.Label(parent, text=label, bg=SURFACE_COLOR, fg=TEXT_COLOR, font=self._font(10), anchor="w", width=8).grid(
-            row=row, column=0, sticky="w", padx=(22, 10), pady=6
+    def _field(self, parent, row, label, variable, buttons, label_width=8):
+        caption = tk.Label(
+            parent, text=label, bg=SURFACE_COLOR, fg=TEXT_COLOR, font=self._font(10), anchor="w", width=label_width
         )
+        caption.grid(row=row, column=0, sticky="w", padx=(22, 10), pady=6)
         entry = ttk.Entry(parent, textvariable=variable, style="Field.TEntry")
         entry.grid(row=row, column=1, sticky="ew", pady=6)
         self.active_controls.append(entry)
@@ -320,6 +334,17 @@ class MipiAutoVerifyApp:
             button = ttk.Button(box, text=text, command=command, style=style_name)
             button.pack(side=tk.LEFT, padx=(6, 0))
             self.active_controls.append(button)
+        return caption, entry, box
+
+    def _update_sdf_row(self, *_):
+        path = self.sdf_paths.get(self.mode_var.get())
+        if path is None:
+            for widget in self.sdf_row:
+                widget.grid_remove()
+        else:
+            self.sdf_row[1].configure(textvariable=path)
+            for widget in self.sdf_row:
+                widget.grid()
 
     def _pair_row(self, parent, row):
         wrap = tk.Frame(parent, bg=SURFACE_COLOR)
@@ -440,6 +465,21 @@ class MipiAutoVerifyApp:
         if paths:
             self.design_path.set(os.pathsep.join(paths))
 
+    def select_sdf_file(self):
+        mode = self.mode_var.get()
+        variable = self.sdf_paths[mode]
+        project = Path(self.project_path.get().strip() or APP_DIR)
+        current = Path(variable.get().strip() or sim_flow.DEFAULT_SDF_PATHS[mode])
+        # 相对路径由仿真器从用例目录解析，选择器也从同一位置查找。
+        folder = (project.parent / mode / "all_sim_file" / current).parent.resolve()
+        path = filedialog.askopenfilename(
+            title="选择 SDF 文件",
+            initialdir=str(folder if folder.is_dir() else project),
+            filetypes=(("SDF 文件", "*.sdf"), ("所有文件", "*")),
+        )
+        if path:
+            variable.set(path)
+
     def generate_cases(self):
         project = self.project_path.get().strip()
         register = self.register_path.get().strip()
@@ -463,7 +503,9 @@ class MipiAutoVerifyApp:
             return
         if not messagebox.askokcancel("生成环境", f"将清空上一级目录中的 {mode}，然后重新生成用例。"):
             return
-        self._start("正在生成环境...", lambda: sim_flow.generate_env(project, mode, design))
+        sdf = self.sdf_paths.get(mode)
+        sdf_path = sdf.get().strip() if sdf is not None else None
+        self._start("正在生成环境...", lambda: sim_flow.generate_env(project, mode, design, sdf_path))
 
     def generate_connections(self):
         project = self.project_path.get().strip()
