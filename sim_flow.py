@@ -156,44 +156,22 @@ MAIN = (
     "endmodule\n"
 )
 
-SDF = {
-    "sim_dc": (
-        "initial begin\n"
-        "`ifdef FUNCTIONAL\n"
-        '\t$display("No SDF ");\n'
-        "`else\n"
-        '\t$sdf_annotate("../../dc/mipi_core_dc21.sdf",tb_new.mipi_slave);\n'
-        "`endif\n"
-        "end\n"
-    ),
-    "sim_post": (
-        "\ninitial begin\n"
-        "`ifdef FUNCTIONAL\n"
-        '\t$display("No SDF ");\n'
-        "`else\n"
-        '\t$sdf_annotate("../../sta/STA_scernario_by_scernario/run_func_wc_cmax125/tmp/mipi_slave_max_30.sdf",tb_new.mipi_slave);\n'
-        "`endif\n"
-        "end\n"
-    ),
-    "sim_post_max": (
-        "\ninitial begin\n"
-        "`ifdef FUNCTIONAL\n"
-        '\t$display("No SDF ");\n'
-        "`else\n"
-        '\t$sdf_annotate("../../sta/STA_scernario_by_scernario/run_func_wc_cmax125/tmp/mipi_slave_max_30.sdf",tb_new.mipi_slave);\n'
-        "`endif\n"
-        "end\n\n"
-    ),
-    "sim_post_min": (
-        "\ninitial begin\n"
-        "`ifdef FUNCTIONAL\n"
-        '\t$display("No SDF ");\n'
-        "`else\n"
-        '\t$sdf_annotate("../../sta/STA_scernario_by_scernario/run_func_bc_cminm40/tmp/mipi_slave_min_30.sdf",tb_new.mipi_slave);\n'
-        "`endif\n"
-        "end\n"
-    ),
+_MAX_SDF_PATH = "../../sta/STA_scernario_by_scernario/run_func_wc_cmax125/tmp/mipi_slave_max_30.sdf"
+DEFAULT_SDF_PATHS = {
+    "sim_post": _MAX_SDF_PATH,
+    "sim_post_max": _MAX_SDF_PATH,
+    "sim_post_min": "../../sta/STA_scernario_by_scernario/run_func_bc_cminm40/tmp/mipi_slave_min_30.sdf",
 }
+
+SDF_ANNOTATION = (
+    "initial begin\n"
+    "`ifdef FUNCTIONAL\n"
+    '\t$display("No SDF ");\n'
+    "`else\n"
+    '\t$sdf_annotate("{path}",tb_new.mipi_slave);\n'
+    "`endif\n"
+    "end\n"
+)
 
 
 def make_target(mode):
@@ -293,7 +271,17 @@ def _filelist(mode, paths):
     )
 
 
-def _testbench(stamp, includes, mode):
+def _testbench(stamp, includes, mode, sdf_path=None):
+    sdf = ""
+    if mode in DEFAULT_SDF_PATHS:
+        path = str(sdf_path or DEFAULT_SDF_PATHS[mode])
+        path = path.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        sdf = "\n" + SDF_ANNOTATION.format(path=path)
+        if mode == "sim_post_max":
+            sdf += "\n"
+    elif mode == "sim_dc":
+        sdf = SDF_ANNOTATION.format(path="../../dc/mipi_core_dc21.sdf")
+
     return (
         "`timescale 1ns/1ps\n"
         "//==================================================================\n"
@@ -314,11 +302,11 @@ def _testbench(stamp, includes, mode):
         '`include "sim_top/rffe_base.v"\n'
         f"{includes}\n"
         '`include "sim_top/sim_top.v"\n'
-        f"{SDF.get(mode, '')}{MAIN}\n"
+        f"{sdf}{MAIN}\n"
     )
 
 
-def generate_env(env_dir, mode, design):
+def generate_env(env_dir, mode, design, sdf_path=None):
     env_dir = Path(env_dir)
     if mode not in MODES:
         raise ValueError(f"未知模式: {mode}")
@@ -359,7 +347,7 @@ def generate_env(env_dir, mode, design):
             specific = f'`include "sim_top/{folder.name}.v"'
             task = f"{folder.name};"
         top = folder / "sim_top"
-        _write(top / "tb_mipi_master.v", _testbench(stamp, specific, mode))
+        _write(top / "tb_mipi_master.v", _testbench(stamp, specific, mode, sdf_path))
         _write(top / "sim_top.v", SIM_TOP.format(task=task))
         sim_define = "PRE_SIM" if mode == "sim" else "POST_SIM"
         _write(folder / "makefile", "".join(MAKEFILE).format(case=folder.name, sim_define=sim_define))
